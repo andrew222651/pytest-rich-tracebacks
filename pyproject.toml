@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytest-rich-tracebacks"
+version = "0.0.0"
+description = "pytest plugin that prints rich-traceback-tweaks failures at the end of the report."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pytest>=7",
+    "rich_traceback_tweaks@git+https://github.com/andrew222651/rich_traceback_tweaks.git@f5123d15b4fd2a6e440cbcd1dc505e7e3da35471",
+]
+
+[project.entry-points.pytest11]
+rich_tracebacks = "pytest_rich_tracebacks.plugin"
+
+[tool.setuptools.packages.find]
+include = ["pytest_rich_tracebacks*"]
