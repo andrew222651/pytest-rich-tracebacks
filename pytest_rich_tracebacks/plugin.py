@@ -8,6 +8,7 @@ from rich_traceback_tweaks import get_formatted_traceback
 
 OPTION_NAME = "rich_tracebacks"
 FORMATTED_ATTR = "_rich_tracebacks_formatted"
+FORMATTED_PROPERTY = "rich_tracebacks_formatted"
 REPORTS_ATTR = "_rich_tracebacks_reports"
 DEFAULT_WIDTH = 100
 ACTIVE_CONFIG: pytest.Config | None = None
@@ -60,6 +61,33 @@ def _report_label(report: Any) -> str:
     nodeid = getattr(report, "nodeid", "<unknown>")
     when = getattr(report, "when", "")
     return f"{nodeid} [{when}]" if when and when != "call" else nodeid
+
+
+def _set_formatted_report(report: Any, formatted: str) -> None:
+    setattr(report, FORMATTED_ATTR, formatted)
+
+    user_properties = getattr(report, "user_properties", None)
+    if isinstance(user_properties, list):
+        user_properties[:] = [
+            (name, value)
+            for name, value in user_properties
+            if name != FORMATTED_PROPERTY
+        ]
+        user_properties.append((FORMATTED_PROPERTY, formatted))
+
+
+def _get_formatted_report(report: Any) -> str | None:
+    formatted = getattr(report, FORMATTED_ATTR, None)
+    if isinstance(formatted, str):
+        return formatted
+
+    user_properties = getattr(report, "user_properties", None)
+    if isinstance(user_properties, list):
+        for name, value in user_properties:
+            if name == FORMATTED_PROPERTY and isinstance(value, str):
+                return value
+
+    return None
 
 
 def _write_original_longrepr(terminalreporter: Any, report: Any) -> None:
@@ -137,9 +165,8 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
 
     if report.failed:
         if call.excinfo is not None:
-            setattr(
+            _set_formatted_report(
                 report,
-                FORMATTED_ATTR,
                 get_formatted_traceback(
                     call.excinfo.type,
                     call.excinfo.value,
@@ -150,7 +177,13 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
                 ),
             )
 
-        _stored_reports(item.config).append(report)
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    config = ACTIVE_CONFIG
+    if config is None or not _enabled(config) or not report.failed:
+        return
+
+    _stored_reports(config).append(report)
 
 
 def pytest_collectreport(report: pytest.CollectReport) -> None:
@@ -184,7 +217,7 @@ def pytest_unconfigure(config: pytest.Config) -> None:
         terminalreporter.line("")
         terminalreporter.line(f"___ {_report_label(report)} ___", red=True, bold=True)
 
-        formatted = getattr(report, FORMATTED_ATTR, None)
+        formatted = _get_formatted_report(report)
         if isinstance(formatted, str):
             terminalreporter.write(formatted)
             if not formatted.endswith("\n"):
