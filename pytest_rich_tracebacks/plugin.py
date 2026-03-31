@@ -12,6 +12,8 @@ REPORTS_ATTR = "_rich_tracebacks_reports"
 DEFAULT_WIDTH = 100
 ACTIVE_CONFIG: pytest.Config | None = None
 ORIGINAL_TBSTYLE_ATTR = "_rich_tracebacks_original_tbstyle"
+TERMINAL_WIDTH_ATTR = "_rich_tracebacks_terminal_width"
+BASE_PATH_ATTR = "_rich_tracebacks_base_path"
 
 
 def _enabled(config: pytest.Config) -> bool:
@@ -27,6 +29,10 @@ def _stored_reports(config: pytest.Config) -> list[Any]:
 
 
 def _terminal_width(config: pytest.Config) -> int:
+    configured_width = getattr(config, TERMINAL_WIDTH_ATTR, None)
+    if isinstance(configured_width, int) and configured_width > 0:
+        return configured_width
+
     terminalreporter = config.pluginmanager.getplugin("terminalreporter")
     terminal_writer = getattr(terminalreporter, "_tw", None)
 
@@ -36,6 +42,18 @@ def _terminal_width(config: pytest.Config) -> int:
             return value
 
     return shutil.get_terminal_size(fallback=(DEFAULT_WIDTH, 24)).columns
+
+
+def _base_path(config: pytest.Config) -> str:
+    configured_base_path = getattr(config, BASE_PATH_ATTR, None)
+    if isinstance(configured_base_path, str) and configured_base_path:
+        return configured_base_path
+
+    rootpath = getattr(config, "rootpath", None)
+    if rootpath is not None:
+        return str(rootpath)
+
+    return str(config.invocation_params.dir)
 
 
 def _report_label(report: Any) -> str:
@@ -84,6 +102,29 @@ def pytest_configure(config: pytest.Config) -> None:
     _stored_reports(config)
     setattr(config, ORIGINAL_TBSTYLE_ATTR, config.option.tbstyle)
     config.option.tbstyle = "no"
+    setattr(config, TERMINAL_WIDTH_ATTR, _terminal_width(config))
+    setattr(config, BASE_PATH_ATTR, _base_path(config))
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: Any) -> None:
+    config = node.config
+    if not _enabled(config):
+        return
+
+    node.workerinput[TERMINAL_WIDTH_ATTR] = _terminal_width(config)
+    node.workerinput[BASE_PATH_ATTR] = _base_path(config)
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    config = session.config
+    workerinput = getattr(config, "workerinput", None)
+
+    if not workerinput or not _enabled(config):
+        return
+
+    setattr(config, TERMINAL_WIDTH_ATTR, workerinput.get(TERMINAL_WIDTH_ATTR, DEFAULT_WIDTH))
+    setattr(config, BASE_PATH_ATTR, workerinput.get(BASE_PATH_ATTR, str(config.invocation_params.dir)))
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -105,6 +146,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
                     call.excinfo.tb,
                     width=_terminal_width(item.config),
                     show_locals=True,
+                    base_path=_base_path(item.config),
                 ),
             )
 
@@ -149,4 +191,3 @@ def pytest_unconfigure(config: pytest.Config) -> None:
                 terminalreporter.write("\n")
         else:
             _write_original_longrepr(terminalreporter, report)
-

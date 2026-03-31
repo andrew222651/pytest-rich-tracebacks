@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "pytest>=7",
-    "rich_traceback_tweaks@git+https://github.com/andrew222651/rich_traceback_tweaks.git@f5123d15b4fd2a6e440cbcd1dc505e7e3da35471",
+    "rich_traceback_tweaks@git+https://github.com/andrew222651/rich_traceback_tweaks.git@e5e96bc54d37a8f5bc50290b36893e1f9c758fa0",
 ]
 
 [project.entry-points.pytest11]
