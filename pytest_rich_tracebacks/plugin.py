@@ -21,6 +21,10 @@ def _enabled(config: pytest.Config) -> bool:
     return bool(config.getoption(OPTION_NAME, default=False))
 
 
+def _is_worker(config: pytest.Config) -> bool:
+    return hasattr(config, "workerinput")
+
+
 def _stored_reports(config: pytest.Config) -> list[Any]:
     reports = getattr(config, REPORTS_ATTR, None)
     if reports is None:
@@ -206,6 +210,9 @@ def pytest_unconfigure(config: pytest.Config) -> None:
     original_tbstyle = getattr(config, ORIGINAL_TBSTYLE_ATTR, None)
     if original_tbstyle is not None:
         config.option.tbstyle = original_tbstyle
+
+    if _is_worker(config):
+        return
 
     if terminalreporter is None or not reports:
         return
